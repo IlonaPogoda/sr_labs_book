@@ -55,9 +55,15 @@ class train_dataset_loader(Dataset):
         if self.augment:
             ###########################################################
             # Here is your code
-
-            pass
+            augtype = random.randint(0, 3)
             
+            if augtype == 1:
+                audio = self.augment_wav.additive_noise('noise', audio)
+            elif augtype == 2:
+                audio = self.augment_wav.additive_noise('music', audio)
+            elif augtype == 3:
+                audio = self.augment_wav.reverberate(audio)
+
             ###########################################################
             
         return torch.FloatTensor(audio), self.data_label[index]
@@ -211,6 +217,29 @@ class ResNet(nn.Module):
 
         ###########################################################
         # Here is your code
+        x = self.conv1(x)
+        x = self.bn1(x)
+        x = self.relu(x)
+
+        x = self.layer1(x)
+        x = self.layer2(x)
+        x = self.layer3(x)
+        x = self.layer4(x)
+
+        x = x.reshape(x.size()[0], -1, x.size()[-1])
+
+        if self.encoder_type == "SP":
+            mean = torch.mean(x, dim=2)
+            std = torch.std(x, dim=2)
+            x = torch.cat((mean, std), dim=1)
+
+        elif self.encoder_type == "ASP":
+            w = self.attention(x)
+            mu = torch.sum(x * w, dim=2)
+            sg = torch.sqrt(torch.sum((x ** 2) * w, dim=2) - mu ** 2)
+            x = torch.cat((mu, sg), dim=1)
+
+        x = self.fc(x)
 
         ###########################################################
 
@@ -261,6 +290,16 @@ def train_network(train_loader, main_model, optimizer, scheduler, num_epoch, ver
         
         ###########################################################
         # Here is your code
+        optimizer.zero_grad()
+        data_label = data_label.cuda()
+        
+        nloss, prec = main_model(data, data_label)
+        nloss.backward()
+        optimizer.step()
+
+        loss += nloss.detach().cpu().item()
+        top1 += prec.detach().cpu().item()
+        counter += 1
 
         ###########################################################
         
@@ -288,6 +327,12 @@ def test_network(test_loader, main_model):
         
         ###########################################################
         # Here is your code
+        data_label = data_label.cuda()
+        with torch.no_grad():
+            nloss, prec = main_model(data, data_label)
+            loss += nloss.detach().cpu().item()
+            top1 += prec.detach().cpu().item()
+            counter += 1
         
         ###########################################################
 
